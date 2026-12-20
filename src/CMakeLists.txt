@@ -74,8 +74,8 @@ endif()
 
 # Finds Qt libraries
 set(QT_PACKAGE_NAME Qt5 CACHE STRING "Name of the Qt package to use, set e.g. to \"Qt6\" to use Qt 6")
-set(QT_COMPONENTS Core Gui Widgets LinguistTools OpenGL Xml)
-set(QT_LIBS ${QT_PACKAGE_NAME}::Core ${QT_PACKAGE_NAME}::Gui ${QT_PACKAGE_NAME}::Widgets ${QT_PACKAGE_NAME}::Xml ${QT_PACKAGE_NAME}::OpenGL)
+set(QT_COMPONENTS Core Gui Widgets LinguistTools OpenGL Xml Network)
+set(QT_LIBS ${QT_PACKAGE_NAME}::Core ${QT_PACKAGE_NAME}::Gui ${QT_PACKAGE_NAME}::Widgets ${QT_PACKAGE_NAME}::Xml ${QT_PACKAGE_NAME}::OpenGL ${QT_PACKAGE_NAME}::Network)
 if (QT_PACKAGE_NAME STREQUAL Qt6)
     list(APPEND QT_COMPONENTS OpenGLWidgets Core5Compat)
     list(APPEND QT_LIBS ${QT_PACKAGE_NAME}::OpenGLWidgets ${QT_PACKAGE_NAME}::Core5Compat)
@@ -125,7 +125,7 @@ endif(WITH_INTERNAL_FLUIDSYNTH)
 INCLUDE_DIRECTORIES(${CMAKE_CURRENT_BINARY_DIR} ${CMAKE_BINARY_DIR} ${OPENGL_INCLUDE_DIR} ${FTGL_INCLUDE_DIR})
 
 SET(PB_BASE_SRCS MidiFile.cpp MidiTrack.cpp Song.cpp Conductor.cpp Util.cpp
-    Chord.cpp Tempo.cpp MidiDevice.cpp MidiDeviceRt.cpp ${PB_BASE_SRCS})
+    Chord.cpp Tempo.cpp MidiDevice.cpp MidiDeviceRt.cpp AudioTrack.cpp ${PB_BASE_SRCS})
 SET(PB_BASE_HDR MidiFile.h MidiTrack.h Song.h Conductor.h Rating.h Util.h
     Chord.h Tempo.h MidiDevice.h)
 

@@ -54,6 +54,8 @@ CConductor::CConductor()
     m_transpose = 0;
     m_latencyFix = 0;
     m_leadLagAdjust = 0;
+    m_songTicks = 0;
+    m_audioRunning = false;
     setSpeed(1.0);
     setLatencyFix(0);
     m_boostVolume = 0;
@@ -819,6 +821,20 @@ void CConductor::addDeltaTime(qint64 ticks)
     m_scoreWin->scrollDeltaTime(ticks);
     m_playingDeltaTime += ticks;
     m_chordDeltaTime +=ticks;
+    m_songTicks += ticks;
+}
+
+void CConductor::updateAudio()
+{
+    if (!m_audio.active())
+        return;
+    // PB plays the accompaniment early by the latency fix - so does the audio
+    const double leadTicks = static_cast<double>(m_tempo.mSecToTicks(getLatencyFix())) / SPEED_ADJUST_FACTOR;
+    const double fileTick = static_cast<double>(m_songTicks) / SPEED_ADJUST_FACTOR + leadTicks;
+    // file ticks per real millisecond as PB actually plays them
+    const double ticksPerMs = static_cast<double>(m_tempo.mSecToTicks(100000)) / 100000.0 / SPEED_ADJUST_FACTOR;
+    const double rate = ticksPerMs * m_audio.usPerTickAt(fileTick) / 1000.0;
+    m_audio.update(m_audioRunning && m_playing, fileTick, rate);
 }
 
 void CConductor::followPlaying()
@@ -902,6 +918,7 @@ void CConductor::missedNotesColor(CColor color)
 void CConductor::realTimeEngine(qint64 mSecTicks)
 {
     auto ticks = m_tempo.mSecToTicks(mSecTicks);
+    m_audioRunning = false;
     if (!m_followPlayingTimeOut)
         m_pianistTiming += ticks;
 
@@ -946,6 +963,7 @@ void CConductor::realTimeEngine(qint64 mSecTicks)
     m_silenceTimeOut = 0;
     if (m_playing == false)
         return;
+    m_audioRunning = !seekingBarNumber();
 
     if (seekingBarNumber())
         ticks = 0;
@@ -1052,6 +1070,7 @@ void CConductor::rewind()
     m_lastSound = -1;
     m_rating.reset();
     m_playingDeltaTime = 0;
+    m_songTicks = 0;
     m_tempo.reset();
 
     m_songEventQueue->clear();

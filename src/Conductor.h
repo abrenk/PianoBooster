@@ -37,6 +37,7 @@
 #include "Rating.h"
 #include "Tempo.h"
 #include "Bar.h"
+#include "AudioTrack.h"
 
 class CScore;
 class CPiano;
@@ -248,6 +249,14 @@ private:
     int calcBoostVolume(int chan, int volume);
 
     void addDeltaTime(qint64 ticks);
+
+protected:
+    // Audio file played along with the song (see AudioTrack.h)
+    CAudioTrack m_audio;
+    void updateAudio();
+private:
+    qint64 m_songTicks;     // song position in ticks (as m_playingDeltaTime)
+    bool m_audioRunning;    // the song advanced in the last realTimeEngine()
     void turnOnKeyboardLights(bool on);
 
     qint64 m_playingDeltaTime;

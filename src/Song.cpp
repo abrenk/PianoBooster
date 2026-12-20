@@ -60,6 +60,7 @@ void CSong::loadSong(const QString & filename)
     ppLogInfo("Opening song %s",  fn.toLocal8Bit().data());
     transpose(0);
     midiFileInfo();
+    m_audio.load(filename);
     m_midiFile->setLogLevel(99);
     playMusic(false);
     rewind();
@@ -80,10 +81,16 @@ void CSong::midiFileInfo()
 
     // Read the next events to find the active channels
     CMidiEvent event;
+    double fileTick = 0;
+    m_audio.clearTempoMap(CMidiFile::getPulsesPerQuarterNote());
     while ( true )
     {
         event = m_midiFile->readMidiEvent();
         m_trackList->examineMidiEvent(event);
+
+        fileTick += event.deltaTime();
+        if (event.type() == MIDI_PB_tempo)
+            m_audio.addTempo(fileTick, event.data1());
 
         if (event.type() == MIDI_PB_timeSignature)
         {
@@ -211,6 +218,7 @@ eventBits_t CSong::task(qint64 ticks)
     }
 
 exitTask:
+    updateAudio();
     eventBits_t eventBits = m_realTimeEventBits;
     m_realTimeEventBits = 0;
     return eventBits;
