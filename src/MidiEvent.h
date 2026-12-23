@@ -56,6 +56,10 @@
 #define MIDI_PB_keySignature        0x0ff6
 #define MIDI_PB_collateRawMidiData  0x0ff7
 #define MIDI_PB_outputRawMidiData   0x0ff8  // Raw data is used for used for a SYSTEM_EVENT
+#define MIDI_PB_clock               0x0ff9  // MIDI beat clock (0xF8) received
+#define MIDI_PB_start               0x0ffa  // MIDI Start (0xFA) received
+#define MIDI_PB_continue            0x0ffb  // MIDI Continue (0xFB) received
+#define MIDI_PB_stop                0x0ffc  // MIDI Stop (0xFC) received
 
 /*===================================*/
 /*                                   */

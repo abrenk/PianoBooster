@@ -71,6 +71,8 @@ void CMidiDeviceRt::init()
         }
         try {
             m_midiin = new RtMidiIn();
+            // let MIDI clock through (needed to follow an external clock)
+            m_midiin->ignoreTypes(true, false, true);
         }
         catch(RtMidiError &error){
             error.printMessage();
@@ -321,6 +323,17 @@ CMidiEvent CMidiDeviceRt::readMidiInput()
 
     case MIDI_PITCH_BEND: //PITCH_BEND:
         midiEvent.pitchBendEvent(0, channel, m_inputMessage[1], m_inputMessage[2]);
+        break;
+
+    case MIDI_SYSTEM_EVENT: // system real time messages for the external clock
+        switch (m_inputMessage[0])
+        {
+        case 0xF8: midiEvent.setType(MIDI_PB_clock); break;
+        case 0xFA: midiEvent.setType(MIDI_PB_start); break;
+        case 0xFB: midiEvent.setType(MIDI_PB_continue); break;
+        case 0xFC: midiEvent.setType(MIDI_PB_stop); break;
+        default: break;
+        }
         break;
     }
 

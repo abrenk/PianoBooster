@@ -72,6 +72,12 @@ public:
         if ((eventBits & EVENT_BITS_loadSong) != 0){
             m_topBar->setPlayButtonState(false, true);
         }
+        if ((eventBits & EVENT_BITS_clockStarted) != 0){
+            m_topBar->setPlayButtonState(true);
+        }
+        if ((eventBits & EVENT_BITS_clockStopped) != 0){
+            m_topBar->setPlayButtonState(false);
+        }
     }
 
     void loadTutorHtml(const QString & name);

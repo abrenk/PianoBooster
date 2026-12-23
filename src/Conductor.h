@@ -39,6 +39,9 @@
 #include "Bar.h"
 #include "AudioTrack.h"
 
+#include <QElapsedTimer>
+#include <deque>
+
 class CScore;
 class CPiano;
 class CSettings;
@@ -254,7 +257,28 @@ protected:
     // Audio file played along with the song (see AudioTrack.h)
     CAudioTrack m_audio;
     void updateAudio();
+
+    // External MIDI clock: Start/Continue/Stop received, to be acted on by CSong::task()
+    enum clockTransport_t { CLOCK_none, CLOCK_start, CLOCK_continue, CLOCK_stop };
+    clockTransport_t takeClockTransport()
+    {
+        const clockTransport_t t = m_clockTransport;
+        m_clockTransport = CLOCK_none;
+        return t;
+    }
 private:
+    bool handleClockInput(const CMidiEvent &event); // true if the event was a clock message
+    qint64 clockTicks();          // song ticks the external clock moved on since the last call
+    bool m_clockEnabled;          // PB_MIDI_CLOCK=0 turns following an external clock off
+    bool m_clockFollow;           // the song time comes from the external clock
+    clockTransport_t m_clockTransport;
+    qint64 m_clockCount;          // clocks since Start/Continue, -1 before the first one
+    qint64 m_clockAdvanced;       // song ticks moved on since Start/Continue
+    double m_clockPeriodMs;       // time between two clocks, averaged over the last beat
+    QElapsedTimer m_clockTimer;   // time since the last clock (or Start/Continue)
+    QElapsedTimer m_clockRunTime; // monotonic time for the clock timestamps
+    std::deque<qint64> m_clockStamps; // nanoseconds of the last clocks
+
     qint64 m_songTicks;     // song position in ticks (as m_playingDeltaTime)
     bool m_audioRunning;    // the song advanced in the last realTimeEngine()
     void turnOnKeyboardLights(bool on);

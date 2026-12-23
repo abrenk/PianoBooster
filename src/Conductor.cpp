@@ -56,6 +56,13 @@ CConductor::CConductor()
     m_leadLagAdjust = 0;
     m_songTicks = 0;
     m_audioRunning = false;
+    m_clockEnabled = qgetenv("PB_MIDI_CLOCK") != "0";
+    m_clockFollow = false;
+    m_clockTransport = CLOCK_none;
+    m_clockCount = -1;
+    m_clockAdvanced = 0;
+    m_clockPeriodMs = 0.0;
+    m_clockRunTime.start();
     setSpeed(1.0);
     setLatencyFix(0);
     m_boostVolume = 0;
@@ -832,7 +839,9 @@ void CConductor::updateAudio()
     const double leadTicks = static_cast<double>(m_tempo.mSecToTicks(getLatencyFix())) / SPEED_ADJUST_FACTOR;
     const double fileTick = static_cast<double>(m_songTicks) / SPEED_ADJUST_FACTOR + leadTicks;
     // file ticks per real millisecond as PB actually plays them
-    const double ticksPerMs = static_cast<double>(m_tempo.mSecToTicks(100000)) / 100000.0 / SPEED_ADJUST_FACTOR;
+    double ticksPerMs = static_cast<double>(m_tempo.mSecToTicks(100000)) / 100000.0 / SPEED_ADJUST_FACTOR;
+    if (m_clockFollow && m_clockPeriodMs > 0.0)
+        ticksPerMs = CMidiFile::getPulsesPerQuarterNote() / 24.0 / m_clockPeriodMs;
     const double rate = ticksPerMs * m_audio.usPerTickAt(fileTick) / 1000.0;
     m_audio.update(m_audioRunning && m_playing, fileTick, rate);
 }
@@ -853,8 +862,9 @@ void CConductor::followPlaying()
         if (deltaAdjustL(m_chordDeltaTime) > -m_stopPoint )
             fetchNextChord();
     }
-    else if ( m_playMode == PB_PLAY_MODE_followYou ||  m_playMode == PB_PLAY_MODE_rhythmTapping )
+    else if ((m_playMode == PB_PLAY_MODE_followYou || m_playMode == PB_PLAY_MODE_rhythmTapping) && !m_clockFollow)
     {
+        // (with an external clock these modes behave like Play Along)
         if (deltaAdjustL(m_chordDeltaTime) > -m_cfg_earlyNotesPoint )
             m_followState = PB_FOLLOW_earlyNotes;
         if (deltaAdjustL(m_chordDeltaTime) > -m_stopPoint )
@@ -915,6 +925,72 @@ void CConductor::missedNotesColor(CColor color)
     }
 }
 
+// External MIDI clock (MIDI beat clock): 24 clocks per quarter note. Start and
+// Continue hand the song time over to the clock, Stop (or no clock for a second)
+// takes it back. The song advances by the clocks received; between two clocks
+// it moves on at the measured clock rate, but never past the next clock.
+bool CConductor::handleClockInput(const CMidiEvent &event)
+{
+    switch (event.type())
+    {
+    case MIDI_PB_clock:
+        if (m_clockFollow)
+        {
+            m_clockCount++;
+            m_clockTimer.restart();
+            m_clockStamps.push_back(m_clockRunTime.nsecsElapsed());
+            while (m_clockStamps.size() > 25)
+                m_clockStamps.pop_front();
+            if (m_clockStamps.size() >= 2)
+                m_clockPeriodMs = static_cast<double>(m_clockStamps.back() - m_clockStamps.front())
+                                  / 1e6 / static_cast<double>(m_clockStamps.size() - 1);
+        }
+        return true;
+
+    case MIDI_PB_start:
+    case MIDI_PB_continue:
+        if (m_clockEnabled)
+        {
+            m_clockFollow = true;
+            m_clockCount = -1; // the first clock after Start is the song position
+            m_clockAdvanced = 0;
+            m_clockStamps.clear();
+            m_clockTimer.restart();
+            m_clockTransport = (event.type() == MIDI_PB_start) ? CLOCK_start : CLOCK_continue;
+            ppLogInfo("MIDI clock: %s", event.type() == MIDI_PB_start ? "start" : "continue");
+        }
+        return true;
+
+    case MIDI_PB_stop:
+        if (m_clockFollow)
+        {
+            m_clockFollow = false;
+            m_clockTransport = CLOCK_stop;
+            ppLogInfo("MIDI clock: stop");
+        }
+        return true;
+
+    default:
+        return false;
+    }
+}
+
+qint64 CConductor::clockTicks()
+{
+    if (m_clockCount < 0)
+        return 0;
+    const double perClock = CMidiFile::getPulsesPerQuarterNote() * static_cast<double>(SPEED_ADJUST_FACTOR) / 24.0;
+    double fraction = 0.0;
+    if (m_clockPeriodMs > 0.0)
+        fraction = qMin(1.0, static_cast<double>(m_clockTimer.nsecsElapsed()) / 1e6 / m_clockPeriodMs);
+    const qint64 target = static_cast<qint64>((static_cast<double>(m_clockCount) + fraction) * perClock);
+    qint64 ticks = target - m_clockAdvanced;
+    if (ticks < 0)
+        ticks = 0;
+    m_clockAdvanced += ticks;
+    return ticks;
+}
+
 void CConductor::realTimeEngine(qint64 mSecTicks)
 {
     auto ticks = m_tempo.mSecToTicks(mSecTicks);
@@ -923,9 +999,31 @@ void CConductor::realTimeEngine(qint64 mSecTicks)
         m_pianistTiming += ticks;
 
     while (checkMidiInput() > 0)
-        expandPianistInput(readMidiInput());
+    {
+        const CMidiEvent inputEvent = readMidiInput();
+        if (!handleClockInput(inputEvent))
+            expandPianistInput(inputEvent);
+    }
 
-    if (getfollowState() == PB_FOLLOW_waiting )
+    if (m_clockFollow && m_playing)
+    {
+        if (m_clockTimer.elapsed() > 1000)
+        {
+            // the clock has gone away without a Stop
+            m_clockFollow = false;
+            m_clockTransport = CLOCK_stop;
+        }
+        else if (!seekingBarNumber())
+        {
+            const qint64 clockDelta = clockTicks();
+            if (!m_followPlayingTimeOut)
+                m_pianistTiming += clockDelta - ticks;
+            ticks = clockDelta;
+        }
+    }
+
+    // With an external clock the song cannot wait for the pianist
+    if (getfollowState() == PB_FOLLOW_waiting && !m_clockFollow)
     {
         if (m_silenceTimeOut > 0)
         {
@@ -968,7 +1066,8 @@ void CConductor::realTimeEngine(qint64 mSecTicks)
     if (seekingBarNumber())
         ticks = 0;
 
-    m_tempo.adjustTempo(&ticks);
+    if (!m_clockFollow)
+        m_tempo.adjustTempo(&ticks);
 
     ticks = m_bar.addDeltaTime(ticks);
 

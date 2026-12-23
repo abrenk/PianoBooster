@@ -170,6 +170,25 @@ eventBits_t CSong::task(qint64 ticks)
 {
     realTimeEngine(ticks);
 
+    switch (takeClockTransport())
+    {
+    case CLOCK_start:
+        playFromStartBar();
+        setEventBits(EVENT_BITS_clockStarted);
+        break;
+    case CLOCK_continue:
+        if (!playingMusic())
+            playMusic(true);
+        setEventBits(EVENT_BITS_clockStarted);
+        break;
+    case CLOCK_stop:
+        playMusic(false);
+        setEventBits(EVENT_BITS_clockStopped);
+        break;
+    default:
+        break;
+    }
+
     while (true)
     {
         if (m_reachedMidiEof == true)

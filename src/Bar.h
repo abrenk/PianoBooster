@@ -38,6 +38,8 @@
 #define EVENT_BITS_newBarNumber            0x0008 // force the bar number to be redrawn
 #define EVENT_BITS_UptoBarReached          0x0010 // Used for looping when playing between two bars.
 #define EVENT_BITS_loadSong                0x0020 // load song
+#define EVENT_BITS_clockStarted            0x0040 // started by an external MIDI clock (Start/Continue)
+#define EVENT_BITS_clockStopped            0x0080 // stopped by an external MIDI clock (Stop or no clock)
 
 typedef unsigned long eventBits_t;
 
